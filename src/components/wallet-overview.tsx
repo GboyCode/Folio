@@ -7,7 +7,7 @@ const items: { kind: OverviewKind; label: string; unit: string }[] = [
   { kind: 'bank', label: '银行卡', unit: '张' },
   { kind: 'crypto', label: 'U 卡', unit: '张' },
   { kind: 'sim', label: 'SIM / eSIM', unit: '张' },
-  { kind: 'address', label: '地址信息', unit: '个地区' },
+  { kind: 'address', label: '地址信息', unit: '条' },
 ];
 
 function OverviewIllustration({ kind }: { kind: OverviewKind }) {
