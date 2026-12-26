@@ -13,6 +13,6 @@ export function applyArtwork(entry: Entry, art: Artwork): Entry {
     color: art.color,
     subtype: art.subtype,
     simType: art.type === 'sim' ? art.subtype : entry.simType,
-    country: entry.country || ({ cn: '中国大陆', hk: '中国香港', us: '美国', uk: '英国' }[art.region] || ''),
+    country: entry.country || ({ cn: '中国大陆', hk: '中国香港', us: '美国', uk: '英国', ph: '菲律宾' }[art.region] || ''),
   };
 }

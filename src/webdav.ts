@@ -3,12 +3,14 @@ import { XMLParser } from 'fast-xml-parser';
 
 export const DAV_FOLDER = 'Folio_Backup';
 export const DAV_FILENAME = 'folio-wallet.json';
+export const DAV_RECOVERY_FILENAME = 'folio-wallet.before-delete.json';
 export type DavConfig = { url: string; username: string; password: string };
-export type DavRequest = { config: DavConfig; action: 'test' | 'read' | 'write'; raw?: string; etag?: string | null };
+export type DavRequest = { config: DavConfig; action: 'test' | 'read' | 'write' | 'readRecovery' | 'writeRecovery'; raw?: string; etag?: string | null };
 export type DavResponse = { status: number; etag: string | null; body: string; redirected?: boolean };
-export type DavResult = { exists?: boolean; raw?: string; etag?: string | null };
+export type DavResult = { exists?: boolean; raw?: string; etag?: string | null; unchanged?:boolean };
 export type DavWireRequest = { url: string; method: 'PROPFIND' | 'MKCOL' | 'GET' | 'PUT'; username: string; password: string; body: string; etag: string | null };
 export type DavTransport = (request: DavWireRequest) => Promise<DavResponse>;
+export class DavConflict extends Error {}
 
 export function normalizeDavConfig(input: DavConfig): DavConfig {
   if (!input || typeof input.url !== 'string' || input.url.length > 2048) throw new Error('请填写 WebDAV 地址。');
@@ -76,7 +78,7 @@ function checkStatus(status: number) {
   if (status === 401 || status === 403) throw new Error('WebDAV 认证失败或没有读写权限，请检查用户名、应用密码和文件夹权限。');
   if (status >= 300 && status < 400) throw new Error('WebDAV 返回了无法处理的重定向，请检查网盘服务配置。');
   if (status === 404 || status === 409) throw new Error('WebDAV 地址不存在或备份目录无法创建，请检查服务地址和权限。');
-  if (status === 412) throw new Error('远程备份已被其他设备修改。请重新拉取或重新检查后上传，未覆盖远程文件。');
+  if (status === 412) throw new DavConflict('远程备份已被其他设备修改。请重新拉取或重新检查后上传，未覆盖远程文件。');
   if (status === 423) throw new Error('远程文件已锁定，请稍后重试。');
   if (status === 413 || status === 507) throw new Error('网盘空间不足，或网盘限制了上传文件大小。');
   if (status === 429) throw new Error('网盘请求过于频繁，请稍后重试。');
@@ -86,9 +88,10 @@ function checkStatus(status: number) {
 // Shared by the Worker and desktop bridge; credentials never enter the backup.
 export async function runWebDav(input: DavRequest, transport: DavTransport): Promise<DavResult> {
   const config = normalizeDavConfig(input.config);
-  if (!['test', 'read', 'write'].includes(input.action)) throw new Error('不支持的 WebDAV 操作。');
+  if (!['test', 'read', 'write', 'readRecovery', 'writeRecovery'].includes(input.action)) throw new Error('不支持的 WebDAV 操作。');
   const directory = new URL(`${DAV_FOLDER}/`, config.url).href;
-  const file = new URL(DAV_FILENAME, directory).href;
+  const recovery = input.action==='readRecovery' || input.action==='writeRecovery';
+  const file = new URL(recovery ? DAV_RECOVERY_FILENAME : DAV_FILENAME, directory).href;
   const request = (method: DavWireRequest['method'], body = '', etag: string | null = null, url = file) => transport({
     url,
     method, body, etag, username: config.username, password: config.password,
@@ -99,19 +102,20 @@ export async function runWebDav(input: DavRequest, transport: DavTransport): Pro
     if (response.status !== 207) throw new Error('该地址没有返回 WebDAV 响应，请确认填写的是 WebDAV 文件夹地址。');
     return {};
   }
-  if (input.action === 'read') {
+  if (input.action === 'read' || input.action === 'readRecovery') {
     // Download URLs can have a different ETag from the original WebDAV resource.
     const metadata = await request('PROPFIND');
     if (metadata.status === 404) return { exists: false, etag: null };
     checkStatus(metadata.status);
     if (metadata.status !== 207) throw new Error('网盘未返回 WebDAV 文件信息，请检查服务地址。');
     const beforeEtag = davMetadataEtag(metadata.body, file);
+    if (beforeEtag && input.etag === beforeEtag) return {exists:true, unchanged:true, etag:beforeEtag};
     const response = await request('GET');
     checkStatus(response.status);
     validateDavBackup(response.body);
     if (response.redirected && beforeEtag) {
       const after = await request('PROPFIND');
-      if (after.status !== 207 || davMetadataEtag(after.body, file) !== beforeEtag) throw new Error('读取期间远程备份已改变，请重新拉取后再试。');
+      if (after.status !== 207 || davMetadataEtag(after.body, file) !== beforeEtag) throw new DavConflict('读取期间远程备份已改变，请重新拉取后再试。');
     }
     return { exists: true, raw: response.body, etag: response.redirected ? beforeEtag : strongEtag(response.etag) ? response.etag : beforeEtag };
   }

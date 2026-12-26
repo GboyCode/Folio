@@ -113,6 +113,9 @@ html::-webkit-scrollbar{display:none}
 .webdav-fields label { display: grid; gap: 7px; font-size: 13px; min-width: 0; }
 .webdav-address { grid-column: 1 / -1; }
 .webdav-fields input { width: 100%; min-width: 0; }
+.webdav-fields .dav-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; grid-column: 1/-1; }
+.webdav-fields .dav-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--foreground); }
+.webdav-fields .dav-hint { grid-column: 1/-1; margin: -6px 0 0; line-height: 1.6; }
 .webdav-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .webdav-status { margin: 10px 0 0 48px; }
 @media (max-width: 640px) {

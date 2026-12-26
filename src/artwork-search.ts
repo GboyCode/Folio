@@ -15,7 +15,7 @@ function differsByOneCharacter(left: string, right: string) {
 }
 
 export function searchArtworks(artworks: readonly Artwork[], search: string): Artwork[] {
-  const query = normalize(search);
+  const query = normalize(search).replace(/^maya\s*银行/, 'maya bank');
   const exact = artworks.filter(art => normalize(`${art.name} ${art.issuer}`).includes(query));
   if (exact.length || !/^[a-z0-9]{4,}$/.test(query)) return exact;
   // Only fall back to a one-character brand typo when no direct result exists.

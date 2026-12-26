@@ -20,9 +20,17 @@ test('Worker runtime enforces authentication/origin and relays conditional WebDA
     assert.equal(requests.find(r => r.method === 'PUT').none, '*');
     const read = await call({ config, action: 'read' });
     assert.equal(read.data.raw, raw);
+    const beforeCheck = requests.length;
+    const same = await call({config,action:'read',etag:read.data.etag});
+    assert.equal(same.data.unchanged,true);
+    assert.deepEqual(requests.slice(beforeCheck).map(r=>r.method),['PROPFIND']);
+    assert.equal((await call({config,action:'writeRecovery',etag:null,raw})).status,200);
+    assert.equal((await call({config,action:'readRecovery'})).data.raw,raw);
+    assert.ok(fixture.files.has('/dav/Folio_Backup/folio-wallet.before-delete.json'));
     assert.equal((await call({ config, action: 'write', raw, etag: read.data.etag })).status, 200);
     const stale = await call({ config, action: 'write', raw, etag: read.data.etag });
     assert.equal(stale.status, 400);
+    assert.equal(stale.data.conflict, true);
     assert.match(stale.data.error, /其他设备/);
     assert.ok(requests.every(r => r.cookie === null));
     const before = requests.length;

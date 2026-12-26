@@ -36,7 +36,7 @@ export default function DesktopApp() {
     return () => clearTimeout(timer);
   }, [boot, error]);
   return <div className="desktop-app"><DesktopWindow onError={setError}/>{!boot ? <div className="lock-screen"><div className="lock-panel"><Brand/><HardDrive size={32}/><h1>{error ? '暂时无法打开本地资料' : '打开你的个人空间'}</h1><p>{error || '正在读取本地资料…'}</p>{error && <><Button onClick={load}><RefreshCw size={16}/>重试</Button><DirectoryPanel onChanged={setBoot}/></>}</div></div> : <App key={`${boot.directory}:${boot.revision}`} initialRaw={JSON.stringify(boot.payload)} initialRevision={boot.revision} username="本地空间"
-    storageKind="local" settingsPanel={<DirectoryPanel directory={boot.directory} onChanged={setBoot}/>}
+    storageKind="local" storageScope={boot.directory} settingsPanel={<DirectoryPanel directory={boot.directory} onChanged={setBoot}/>}
     onPersist={(payload, revision) => nativeCommand<{ revision: number }>('save_wallet', { payload, revision, directory: boot.directory })}
     onLogout={() => nativeCommand<void>('close_app')} onExit={() => nativeCommand<void>('quit_app')}/>} {boot && error && <div className="toast" role="alert">{error}</div>}</div>;
 }

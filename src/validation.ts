@@ -40,7 +40,18 @@ export function validateWallet(input: unknown): Wallet {
     }
     return entry;
   });
-  return { version:1, entries, updatedAt: typeof v.updatedAt === 'string' && Number.isFinite(Date.parse(v.updatedAt)) ? v.updatedAt : new Date().toISOString() };
+  const wallet: Wallet = { version:1, entries, updatedAt: typeof v.updatedAt === 'string' && Number.isFinite(Date.parse(v.updatedAt)) ? v.updatedAt : new Date().toISOString() };
+  if (v.versions !== undefined) {
+    const invalid = new Error('备份中的同步版本无效，未应用更改。');
+    if (!v.versions || typeof v.versions !== 'object' || Array.isArray(v.versions)) throw invalid;
+    wallet.versions = Object.fromEntries(Object.entries(v.versions).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id, clock]) => {
+      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || !clock || typeof clock !== 'object' || Array.isArray(clock)) throw invalid;
+      const counters = Object.entries(clock);
+      if (!counters.length || counters.some(([device,n]) => !/^(?:[a-f0-9-]{32,36}|legacy:-?\d{1,16})$/.test(device) || !Number.isSafeInteger(n) || (n as number) < 1)) throw invalid;
+      return [id, Object.fromEntries(counters.sort(([a],[b])=>a<b?-1:a>b?1:0)) as Record<string,number>];
+    }));
+  }
+  return wallet;
 }
 
 export function isEncrypted(input: unknown): input is EncryptedWallet {
