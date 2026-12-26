@@ -27,7 +27,7 @@ import { usePreferences } from './preferences';
 import { PreferencesPage, ProfileAvatar, ProfileMenu } from './components/preferences-page';
 import { trackChanges } from './webdav-sync';
 import { useWebDavSync } from './use-webdav-sync';
-import { WebDavPanel, useWebDavSettings, davRequest } from './components/webdav-panel';
+import { WebDavPanel, useWebDavSettings } from './components/webdav-panel';
 import { validateDavBackup } from './webdav';
 
 type Page='wallet'|'payment'|'favorites'|'sim'|'address'|'library'|'settings'|'preferences';
@@ -128,10 +128,10 @@ export default function App({initialRaw,initialRevision,username,onLogout,onExit
     }finally{busyRef.current=false;setBusy(false);}
   };
   const autoSync=useWebDavSync({
-    wallet, settings:webdav.settings, device:webdav.device, online, request:davRequest, notify,
+    wallet, settings:webdav.settings, device:webdav.device, online, request:webdav.request, notify,
     encryption:encrypted && keyRef.current && materialRef.current
       ? {key:keyRef.current,material:materialRef.current,salt:encrypted.salt} : null,
-    paused:!!(busy || detail || (form && entries.some(e=>e.id===form.id)) || deleteEntry || confirm || showEncryption || showImport || remoteImport || fatal || demo),
+    paused:!!(webdav.configuring || busy || detail || (form && entries.some(e=>e.id===form.id)) || deleteEntry || confirm || showEncryption || showImport || remoteImport || fatal || demo),
     canSave:()=>!busyRef.current && (!encrypted || !!keyRef.current),
     apply:next=>commit(next,'sync'),
   });

@@ -74,14 +74,27 @@ type SyncOptions = {
   encryption: {key:CryptoKey; material:CryptoKey; salt:string} | null;
   current: ()=>boolean;
   knownEtag?:string | null;
+  baseline?:Wallet|null;
 };
 
-export async function synchronize({local,device,config,request,encryption,current,knownEtag}: SyncOptions) {
+export async function synchronize({local,device,config,request,encryption,current,knownEtag,baseline}: SyncOptions) {
   for (let attempt=0; current(); attempt++) {
     try {
-      const file = await request({config,action:'read',etag:knownEtag});
+      // Once both copies agree, If-Match checks the previous version at write time.
+      // Deletions still need the exact remote bytes for the recovery snapshot.
+      if (!attempt && baseline && baseline!==local && strongEtag(knownEtag)) {
+        const retained=byId(local);
+        if (baseline.entries.every(entry=>retained.has(entry.id))) {
+          const raw=JSON.stringify(encryption ? await encryptWallet(local,encryption.key,encryption.salt) : local);
+          validateDavBackup(raw);
+          if (!current()) return;
+          const stored=await request({config,action:'write',raw,etag:knownEtag});
+          return current() ? {wallet:local,conflicts:0,localChanged:false,remoteChanged:true,etag:stored.etag} : undefined;
+        }
+      }
+      const file = await request({config,action:'read',etag:!attempt && baseline===local ? knownEtag : null});
       if (!current()) return;
-      if (file.unchanged && knownEtag && file.etag===knownEtag) {
+      if (!attempt && baseline===local && file.unchanged && knownEtag && file.etag===knownEtag) {
         return {wallet:local, conflicts:0, localChanged:false, remoteChanged:false, etag:knownEtag};
       }
       if (file.exists !== false && (!file.exists || !file.raw)) throw new Error('未能确认网盘备份状态，请稍后重试。');

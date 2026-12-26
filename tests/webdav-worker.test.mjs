@@ -23,11 +23,17 @@ test('Worker runtime enforces authentication/origin and relays conditional WebDA
     const beforeCheck = requests.length;
     const same = await call({config,action:'read',etag:read.data.etag});
     assert.equal(same.data.unchanged,true);
+    assert.deepEqual(Object.keys(same.data.timings),['check']);
     assert.deepEqual(requests.slice(beforeCheck).map(r=>r.method),['PROPFIND']);
     assert.equal((await call({config,action:'writeRecovery',etag:null,raw})).status,200);
     assert.equal((await call({config,action:'readRecovery'})).data.raw,raw);
     assert.ok(fixture.files.has('/dav/Folio_Backup/folio-wallet.before-delete.json'));
-    assert.equal((await call({ config, action: 'write', raw, etag: read.data.etag })).status, 200);
+    const start=requests.length;
+    const updated=await call({ config, action: 'write', raw, etag: read.data.etag });
+    assert.equal(updated.status,200);
+    assert.deepEqual(requests.slice(start).map(r=>r.method),['PUT','GET']);
+    assert.deepEqual(Object.keys(updated.data.timings),['upload','verify']);
+    assert.ok(Object.values(updated.data.timings).every(ms=>Number.isFinite(ms) && ms>=0));
     const stale = await call({ config, action: 'write', raw, etag: read.data.etag });
     assert.equal(stale.status, 400);
     assert.equal(stale.data.conflict, true);

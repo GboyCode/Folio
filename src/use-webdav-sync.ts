@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { synchronize } from './webdav-sync';
-import { normalizeDavConfig, type DavConfig } from './webdav';
+import { combineTimings, normalizeDavConfig, type DavConfig, type DavTimings } from './webdav';
 import type { Wallet } from './types';
 
 type Options = Omit<Parameters<typeof synchronize>[0], 'local'|'config'|'current'> & {
   wallet: Wallet | null;
-  settings: DavConfig & {automatic:boolean; enabled:boolean};
+  settings: DavConfig & {automatic:boolean; enabled:boolean; interval:number};
   paused: boolean;
   online: boolean;
   canSave: () => boolean;
@@ -20,6 +20,7 @@ export function useWebDavSync(options: Options) {
   const [error,setError] = useState('');
   const [last,setLast] = useState('');
   const [conflicts,setConflicts] = useState(0);
+  const [timing,setTiming]=useState<{total:number; phases:DavTimings}>();
   const runningRef = useRef(false), queued = useRef(false);
   const start = useRef<(()=>void) | null>(null);
   const latest = useRef(options);
@@ -28,7 +29,7 @@ export function useWebDavSync(options: Options) {
   useLayoutEffect(()=>{ latest.current=options; });
   const encryptionSalt = options.encryption?.salt;
   useLayoutEffect(()=>{
-    complete.current=null; setLast(''); setError(''); setConflicts(0);
+    complete.current=null; etag.current=null; setLast(''); setError(''); setConflicts(0); setTiming(undefined);
   },[settings,encryptionSalt]);
   const enabled = settings.automatic && settings.enabled;
   useLayoutEffect(()=>{
@@ -42,13 +43,23 @@ export function useWebDavSync(options: Options) {
       runningRef.current=true; setRunning(true);
       try {
         const {device,request,encryption} = latest.current;
-        const knownEtag = complete.current===wallet ? etag.current : null;
-        const result = await synchronize({config:normalizeDavConfig(settings),device,request,encryption,local:wallet,current,knownEtag});
+        const started=performance.now();
+        let phases:DavTimings={};
+        const result = await synchronize({
+          config:normalizeDavConfig(settings),device,encryption,local:wallet,current,
+          knownEtag:etag.current,baseline:complete.current,
+          request:async input=>{
+            const response=await request(input);
+            phases=combineTimings(phases,response.timings);
+            return response;
+          },
+        });
         if (!result || !current()) return;
         const saved = result.localChanged ? await latest.current.apply(result.wallet) : wallet;
         if (latest.current.settings !== settings) return;
         complete.current=saved;
         etag.current=result.etag ?? null;
+        setTiming({total:performance.now()-started,phases});
         setLast(new Date().toLocaleTimeString('zh-CN',{hour12:false}));
         setError('');
         if (result.conflicts) {
@@ -66,19 +77,21 @@ export function useWebDavSync(options: Options) {
       }
     };
     const visible = () => { if (!document.hidden) void run(); };
+    // Returning to a tab can fire both events. A check already in flight is sufficient.
+    const onFocus = () => { if (!runningRef.current) visible(); };
     start.current=visible;
     const timer=window.setTimeout(()=>{ if (complete.current!==wallet) visible(); },700);
-    const interval=window.setInterval(visible,60000);
-    window.addEventListener('focus',visible);
-    document.addEventListener('visibilitychange',visible);
+    const interval=window.setInterval(onFocus,settings.interval*1000);
+    window.addEventListener('focus',onFocus);
+    document.addEventListener('visibilitychange',onFocus);
     return ()=>{
       active=false; start.current=null;
       window.clearInterval(interval); window.clearTimeout(timer);
-      window.removeEventListener('focus',visible);
-      document.removeEventListener('visibilitychange',visible);
+      window.removeEventListener('focus',onFocus);
+      document.removeEventListener('visibilitychange',onFocus);
     };
   },[enabled,settings,wallet,paused,online,encryptionSalt]);
   const status = !enabled ? '' : !settings.password ? '待输入密码' : !online ? '离线待同步'
     : running ? '正在同步…' : error ? '同步未完成' : wallet===complete.current ? '已同步' : '待同步';
-  return {running,error,last,status,conflicts,online,run:()=>start.current?.()};
+  return {running,error,last,status,conflicts,online,timing,run:()=>start.current?.()};
 }

@@ -1,3 +1,5 @@
+import { boundedText, davHeaders } from '../src/dav-http.ts';
+export { boundedText } from '../src/dav-http.ts';
 import { MAX_BACKUP_BYTES } from '../src/validation.ts';
 import { davRedirectTarget, MAX_DAV_METADATA_BYTES, runWebDav, type DavRequest, type DavWireRequest } from '../src/webdav.ts';
 
@@ -8,34 +10,10 @@ export function assertPublicDavUrl(value: string) {
   if (url.protocol !== 'https:' || /^[\d.]+$/.test(host) || host.includes(':') || !host.includes('.') || /(?:^|\.)(?:localhost|local|internal|lan|home|test|invalid)$/.test(host)) throw new Error('网页版需要可从公网访问的 HTTPS WebDAV 域名，不支持本机或内网地址。');
 }
 
-export async function boundedText(response: Response, limit: number) {
-  if (Number(response.headers.get('Content-Length')) > limit) { await response.body?.cancel(); throw new Error('WebDAV 响应超过大小限制。'); }
-  const reader = response.body?.getReader();
-  if (!reader) return '';
-  const parts: Uint8Array[] = []; let size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > limit) { await reader.cancel(); throw new Error('WebDAV 响应超过大小限制。'); }
-      parts.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  const bytes = new Uint8Array(size); let offset = 0;
-  for (const part of parts) { bytes.set(part, offset); offset += part.length; }
-  return new TextDecoder().decode(bytes);
-}
-
 async function transport(request: DavWireRequest) {
   assertPublicDavUrl(request.url);
-  const auth = new TextEncoder().encode(`${request.username}:${request.password}`);
-  const headers: Record<string, string> = { Authorization: `Basic ${btoa(String.fromCharCode(...auth))}`, 'Cache-Control': 'no-cache', Accept: 'application/json, application/xml;q=0.9, */*;q=0.1' };
-  if (request.method === 'PROPFIND') headers.Depth = '0';
-  if (request.method === 'PUT') {
-    headers['Content-Type'] = 'application/json; charset=utf-8';
-    headers[request.etag === null ? 'If-None-Match' : 'If-Match'] = request.etag ?? '*';
-  }
+  const headers=davHeaders(request);
+  headers['Cache-Control']='no-cache';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   try {

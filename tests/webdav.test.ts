@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeDavConfig, runWebDav, strongEtag, validateDavBackup, davMetadataEtag, davRedirectTarget, DAV_FOLDER, DAV_FILENAME, type DavConfig, type DavTransport } from '../src/webdav.ts';
+import { combineTimings, davInterval, normalizeDavConfig, runWebDav, strongEtag, validateDavBackup, davMetadataEtag, davRedirectTarget, DAV_FOLDER, DAV_FILENAME, type DavConfig, type DavTransport } from '../src/webdav.ts';
 import { createEncryption, decryptWallet, mergeWallets, openDavPassword, sealDavPassword } from '../src/storage.ts';
 import { blankEntry, type Wallet } from '../src/types.ts';
 import { mergeReplicas, synchronize, trackChanges } from '../src/webdav-sync.ts';
@@ -182,6 +182,40 @@ function provider() {
   };
   return { files, folders, transport };
 }
+
+test('a known version saves in two requests and a competing update forces a fresh merge',async()=>{
+  const {transport,files}=provider();
+  const methods:string[]=[];
+  const sync=async(local:Wallet,baseline?:Wallet,knownEtag?:string|null)=>(await synchronize({
+    local,baseline,knownEtag,config,device:cloud,encryption:null,current:()=>true,
+    request:input=>runWebDav(input,request=>{ methods.push(request.method);return transport(request); }),
+  }))!;
+  const base=addCard(wallet,'first',desktop);
+  const first=await sync(base);
+  const edited=addCard(base,'second',cloud);
+  methods.length=0;
+  const next=await sync(edited,base,first.etag);
+  assert.deepEqual(methods,['PUT','GET']);
+  assert.equal([...files.values()][0].raw,JSON.stringify(edited));
+  assert.notEqual(first.etag,next.etag);
+  methods.length=0;
+  const other=addCard(base,'third',desktop);
+  const merged=await sync(other,base,first.etag);
+  assert.deepEqual(methods,['PUT','PROPFIND','GET','PUT','GET']);
+  assert.deepEqual(merged.wallet.entries.map(e=>e.name).sort(),['first','second','third']);
+  const removed=trackChanges(merged.wallet,{...merged.wallet,entries:merged.wallet.entries.slice(1)},cloud);
+  methods.length=0;
+  await sync(removed,merged.wallet,merged.etag);
+  assert.equal(methods[0],'PROPFIND');
+  const recovery=await runWebDav({config,action:'readRecovery'},transport);
+  assert.deepEqual(JSON.parse(recovery.raw!).entries,merged.wallet.entries);
+});
+
+test('polling is bounded and phase totals contain durations only',()=>{
+  for(const seconds of [15,30,60,120,300]) assert.equal(davInterval(seconds),seconds);
+  for(const value of ['15',0,-1,{},undefined,Infinity]) assert.equal(davInterval(value),60);
+  assert.deepEqual(combineTimings({check:4},undefined,{check:2,verify:9}),{check:6,verify:9});
+});
 
 test('validates HTTPS settings and public relay targets', () => {
   assert.equal(normalizeDavConfig(config).url, 'https://dav.example.com/dav/');

@@ -7,10 +7,26 @@ export const DAV_RECOVERY_FILENAME = 'folio-wallet.before-delete.json';
 export type DavConfig = { url: string; username: string; password: string };
 export type DavRequest = { config: DavConfig; action: 'test' | 'read' | 'write' | 'readRecovery' | 'writeRecovery'; raw?: string; etag?: string | null };
 export type DavResponse = { status: number; etag: string | null; body: string; redirected?: boolean };
-export type DavResult = { exists?: boolean; raw?: string; etag?: string | null; unchanged?:boolean };
+export type DavTimings = Partial<Record<'check'|'download'|'upload'|'verify',number>>;
+export type DavResult = { exists?: boolean; raw?: string; etag?: string | null; unchanged?:boolean; timings?: DavTimings };
 export type DavWireRequest = { url: string; method: 'PROPFIND' | 'MKCOL' | 'GET' | 'PUT'; username: string; password: string; body: string; etag: string | null };
 export type DavTransport = (request: DavWireRequest) => Promise<DavResponse>;
 export class DavConflict extends Error {}
+export const davIntervals = [15,30,60,120,300] as const;
+export function davInterval(value:unknown) {
+  return davIntervals.find(n=>n===value) ?? 60;
+}
+
+export function combineTimings(...parts:(DavTimings | undefined)[]): DavTimings {
+  const combined:DavTimings={};
+  for(const part of parts) {
+    if(!part) continue;
+    for(const key of Object.keys(part) as (keyof DavTimings)[]) {
+      combined[key]=(combined[key] ?? 0)+(part[key] ?? 0);
+    }
+  }
+  return combined;
+}
 
 export function normalizeDavConfig(input: DavConfig): DavConfig {
   if (!input || typeof input.url !== 'string' || input.url.length > 2048) throw new Error('请填写 WebDAV 地址。');
@@ -85,8 +101,21 @@ function checkStatus(status: number) {
   if (status < 200 || status >= 300) throw new Error(`WebDAV 请求失败（HTTP ${status}）。`);
 }
 
-// Shared by the Worker and desktop bridge; credentials never enter the backup.
+// Timings contain only aggregate durations, never URLs, headers or data.
 export async function runWebDav(input: DavRequest, transport: DavTransport): Promise<DavResult> {
+  const timings:DavTimings={};
+  const writing=input.action==='write' || input.action==='writeRecovery';
+  const result=await performDav(input,async request=>{
+    const phase=request.method==='GET' ? (writing?'verify':'download') : request.method==='PUT'?'upload':'check';
+    const start=performance.now();
+    const response=await transport(request);
+    timings[phase]=(timings[phase] ?? 0)+Math.max(0,performance.now()-start);
+    return response;
+  });
+  return {...result,timings};
+}
+
+async function performDav(input: DavRequest, transport: DavTransport): Promise<DavResult> {
   const config = normalizeDavConfig(input.config);
   if (!['test', 'read', 'write', 'readRecovery', 'writeRecovery'].includes(input.action)) throw new Error('不支持的 WebDAV 操作。');
   const directory = new URL(`${DAV_FOLDER}/`, config.url).href;
@@ -121,13 +150,15 @@ export async function runWebDav(input: DavRequest, transport: DavTransport): Pro
   }
   validateDavBackup(input.raw!);
   if (input.etag !== null && !strongEtag(input.etag)) throw new Error('缺少远程文件版本，请重新检查后上传。');
-  const folder = await request('MKCOL', '', null, directory);
-  if (folder.status === 405) {
-    // WebDAV returns 405 for an existing collection. Verify it before writing.
-    const existing = await request('PROPFIND', '', null, directory);
-    checkStatus(existing.status);
-    if (existing.status !== 207) throw new Error('无法确认备份目录，请检查网盘是否支持 WebDAV 文件夹。');
-  } else checkStatus(folder.status);
+  // If-Match can only replace an existing resource. Creating a folder is unnecessary.
+  if (input.etag===null) {
+    const folder = await request('MKCOL', '', null, directory);
+    if (folder.status === 405) {
+      const existing = await request('PROPFIND', '', null, directory);
+      checkStatus(existing.status);
+      if (existing.status !== 207) throw new Error('无法确认备份目录，请检查网盘是否支持 WebDAV 文件夹。');
+    } else checkStatus(folder.status);
+  }
   const response = await request('PUT', input.raw, input.etag);
   checkStatus(response.status);
   // Read back: a successful PUT alone does not prove that the provider kept the file.

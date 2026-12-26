@@ -107,12 +107,28 @@ html::-webkit-scrollbar{display:none}
 .detail-map-link:hover{text-decoration:underline}
 /* WebDAV settings share the existing quiet settings layout. */
 .webdav-panel { margin-bottom: 16px; }
-.webdav-form-body { padding: 20px 24px; }
-.webdav-form-body .error-message { margin: 12px 0 0; }
+.dav-config .modal-body, .dav-config form { display:flex; flex-direction:column; min-height:0; }
+.dav-config .modal-actions { flex-shrink:0; flex-wrap:wrap; }
+.dav-config form > .error-message { margin:0; padding:6px 18px 12px; }
+.webdav-form-body { padding: 20px 24px; overflow-y:auto; overscroll-behavior:contain; }
 .webdav-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 .webdav-fields label { display: grid; gap: 7px; font-size: 13px; min-width: 0; }
 .webdav-address { grid-column: 1 / -1; }
 .webdav-fields input { width: 100%; min-width: 0; }
+.dav-route { grid-column: 1/-1; display:grid; grid-template-columns:136px minmax(0,1fr); align-items:end; gap:16px; }
+.dav-route p { margin:0; line-height:1.55; }
+.webdav-fields select,.dav-masked { height:36px; padding:0 10px; min-width:0; border:1px solid var(--border); border-radius:7px; background:var(--background); color:var(--foreground); font-size:14px; }
+.dav-password { min-width:0; position:relative; display:grid; gap:7px; }
+.dav-masked,.webdav-fields .dav-frequency { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.dav-masked span { font-size:14px; letter-spacing:1px; }
+.dav-password button { color:var(--foreground); font-size:12px; white-space:nowrap; }
+.dav-password button:hover { text-decoration:underline; }
+.dav-password > button { position:absolute; right:0; top:0; }
+.webdav-fields .dav-toggle { min-height:34px; }
+.webdav-fields .dav-toggle:has(+ .dav-frequency) { grid-column:1; }
+.webdav-fields .dav-frequency { grid-column:2; flex-wrap:wrap; }
+.webdav-fields .dav-frequency select { flex:1; min-width:86px; }
+.dav-timing { display:flex; gap:4px 14px; flex-wrap:wrap; font-variant-numeric:tabular-nums; }
 .webdav-fields .dav-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; grid-column: 1/-1; }
 .webdav-fields .dav-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--foreground); }
 .webdav-fields .dav-hint { grid-column: 1/-1; margin: -6px 0 0; line-height: 1.6; }
@@ -120,6 +136,8 @@ html::-webkit-scrollbar{display:none}
 .webdav-status { margin: 10px 0 0 48px; }
 @media (max-width: 640px) {
   .webdav-form-body { padding: 18px; }
+  .dav-route { grid-template-columns:1fr; gap:8px; }
+  .webdav-fields .dav-frequency { grid-column:1/-1; }
   .webdav-fields { grid-template-columns: minmax(0, 1fr); }
   .webdav-row { flex-wrap: wrap; }
   .webdav-row > div:nth-child(2) { flex: 1; }
