@@ -2,7 +2,7 @@
 
 <h1 align="center">Folio</h1>
 <p align="center">你的全球信息册，留在自己手中。</p>
-<p align="center"><a href="https://folio.toagi.cc">产品官网</a> · <a href="https://github.com/GboyCode/Folio/releases/latest">Windows 下载</a> · <a href="docs/SELF_HOSTING.md">网页自部署</a> · <a href="LICENSE">MITNC-1.0</a></p>
+<p align="center"><a href="https://folio.toagi.cc">产品官网</a> · <a href="https://github.com/GboyCode/Folio/releases/latest">Windows 下载</a> · <a href="docs/SELF_HOSTING.md">网页自部署</a> · <a href="LICENSE">MITNC-1.1</a></p>
 
 Folio 将银行卡、U 卡、SIM 卡和地址集中整理，提供真实卡面预览、国家与地区筛选、点阵地图与旋转地球。支持 **Cloudflare 自部署网页版**与 **Tauri Windows 离线客户端**。
 
@@ -71,6 +71,6 @@ wrangler.example.jsonc  不含个人账号或资源 ID 的部署模板
 
 ## 源码许可与版权
 
-原创代码采用 [MITNC-1.0](LICENSE)，**Copyright (c) 2026 RyanLin**。本许可属于源码可用许可证，并非 OSI 认可的开源许可证。使用、修改和分发须遵守许可条款，详见 [许可范围](LICENSE-SCOPE.md)。
+原创代码采用 [MITNC-1.1](LICENSE)，**Copyright (c) 2026 RyanLin**。本许可属于源码可用许可证，并非 OSI 认可的开源许可证。使用、修改和分发须遵守许可条款，详见 [许可范围](LICENSE-SCOPE.md)。
 
-第三方卡面、商标、地图数据及组件保留各自权利与许可，不因本项目源码公开而改用 MITNC-1.0。具体说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+第三方卡面、商标、地图数据及组件保留各自权利与许可，不因本项目源码公开而改用 MITNC-1.1。具体说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
