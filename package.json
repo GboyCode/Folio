@@ -55,7 +55,7 @@
     "esbuild": "0.28.2",
     "miniflare": "5.20261006.0-alpha"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "RyanLin",
   "description": "Your cards, phone numbers and addresses. Self-hosted web or offline Windows desktop.",
   "repository": {

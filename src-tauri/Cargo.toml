@@ -1,4 +1,5 @@
 [package]
+license-file = "../LICENSE"
 name = "folio-desktop"
 version = "0.1.10"
 description = "Folio local information wallet"
